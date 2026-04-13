@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EV Charging Station Locator</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: #f9fafb; }
+
+        .navbar {
+            background: white; padding: 1rem 2rem; display: flex; justify-content: space-between;
+            align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1); position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+        }
+        .logo { display: flex; align-items: center; gap: 0.5rem; font-size: 1.5rem; font-weight: 700; color: #10b981; text-decoration: none; }
+        .nav-links { display: flex; gap: 1rem; align-items: center; }
+        .nav-links a { text-decoration: none; color: #374151; font-weight: 500; padding: 0.5rem 1rem; border-radius: 0.5rem; }
+        .nav-links a:hover { background: #f3f4f6; color: #10b981; }
+        .btn { padding: 0.5rem 1rem; border-radius: 0.5rem; font-weight: 500; cursor: pointer; border: none; }
+        .btn-primary { background: #10b981; color: white; }
+        .btn-outline { background: transparent; border: 1px solid #d1d5db; color: #374151; }
+        .user-badge { background: #d1fae5; color: #059669; padding: 0.25rem 0.75rem; border-radius: 1rem; font-size: 0.875rem; }
+
+        .main { display: flex; height: calc(100vh - 64px); margin-top: 64px; }
+        .sidebar { width: 380px; background: white; border-right: 1px solid #e5e7eb; overflow-y: auto; }
+        .sidebar-header { padding: 1.5rem; border-bottom: 1px solid #e5e7eb; }
+        .sidebar-header h2 { font-size: 1.25rem; color: #111827; margin-bottom: 1rem; }
+
+        .route-search { background: #d1fae5; padding: 1rem; border-radius: 0.75rem; margin-bottom: 1rem; }
+        .route-search h3 { font-size: 0.875rem; color: #059669; margin-bottom: 0.75rem; }
+        .route-search input { width: 100%; padding: 0.625rem; border: 1px solid #d1d5db; border-radius: 0.5rem; margin-bottom: 0.5rem; font-size: 0.875rem; }
+        .route-search input:focus { outline: none; border-color: #10b981; }
+
+        .filter-group { margin-bottom: 1rem; }
+        .filter-group label { display: block; font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.5rem; }
+        .filter-group select { width: 100%; padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; }
+
+        .station-list { padding: 1rem; }
+        .station-card { background: white; border: 1px solid #e5e7eb; border-radius: 0.75rem; padding: 1rem; margin-bottom: 1rem; cursor: pointer; }
+        .station-card:hover { border-color: #10b981; }
+        .station-header { display: flex; justify-content: space-between; margin-bottom: 0.5rem; }
+        .station-name { font-weight: 600; color: #111827; }
+        .badge { padding: 0.25rem 0.5rem; border-radius: 0.25rem; font-size: 0.75rem; font-weight: 600; }
+        .badge.green { background: #d1fae5; color: #059669; }
+        .badge.yellow { background: #fef3c7; color: #d97706; }
+        .badge.red { background: #fee2e2; color: #dc2626; }
+        .station-address { font-size: 0.875rem; color: #6b7280; margin-bottom: 0.5rem; }
+        .station-details { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; font-size: 0.875rem; color: #374151; }
+
+        /* Autocomplete styles */
+        .autocomplete-container { position: relative; margin-bottom: 0.75rem; }
+        .suggestions-list {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .suggestions-list.active { display: block; }
+        .suggestion-item {
+            padding: 0.75rem;
+            cursor: pointer;
+            border-bottom: 1px solid #f3f4f6;
+            font-size: 0.875rem;
+        }
+        .suggestion-item:last-child { border-bottom: none; }
+        .suggestion-item:hover { background: #f3f4f6; }
+        .suggestion-item .main-text { font-weight: 500; color: #111827; }
+        .suggestion-item .sub-text { font-size: 0.75rem; color: #6b7280; margin-top: 0.25rem; }
+
+        #map { flex: 1; height: 100%; min-height: 500px; }
+
+        .legend { position: absolute; bottom: 2rem; right: 2rem; background: white; padding: 1rem; border-radius: 0.75rem; box-shadow: 0 4px 12px rgba(0,0,0,0.1); z-index: 1000; }
+        .legend h4 { font-size: 0.875rem; color: #374151; margin-bottom: 0.5rem; }
+        .legend-item { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; margin-bottom: 0.25rem; }
+        .legend-color { width: 20px; height: 20px; border-radius: 50%; }
+
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 2000; justify-content: center; align-items: center; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: white; border-radius: 1rem; padding: 2rem; width: 100%; max-width: 400px; margin: 1rem; }
+        .modal h3 { font-size: 1.5rem; color: #111827; margin-bottom: 1.5rem; text-align: center; }
+        .form-group { margin-bottom: 1rem; }
+        .form-group label { display: block; font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.5rem; }
+        .form-group input, .form-group select { width: 100%; padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; }
+        .modal-buttons { display: flex; gap: 1rem; margin-top: 1.5rem; }
+        .modal-buttons .btn { flex: 1; justify-content: center; }
+        .tabs { display: flex; margin-bottom: 1.5rem; border-bottom: 1px solid #e5e7eb; }
+        .tab-btn { flex: 1; padding: 0.75rem; background: none; border: none; font-weight: 500; color: #6b7280; cursor: pointer; border-bottom: 2px solid transparent; }
+        .tab-btn.active { color: #10b981; border-bottom-color: #10b981; }
+        .hidden { display: none !important; }
+
+        .toast { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%); background: #111827; color: white; padding: 1rem 2rem; border-radius: 0.5rem; z-index: 3000; opacity: 0; transition: opacity 0.3s; }
+        .toast.show { opacity: 1; }
+        .toast.error { background: #ef4444; }
+        .toast.success { background: #10b981; }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <a href="/" class="logo">⚡ EV Charge</a>
+        <div class="nav-links">
+            <a href="/">Map</a>
+            <a href="/bookings">My Bookings</a>
+            <div id="authButtons">
+                <button class="btn btn-outline" onclick="openLoginModal()">Login</button>
+            </div>
+            <div id="userMenu" class="hidden" style="display: flex; gap: 1rem; align-items: center;">
+                <span class="user-badge" id="userName">User</span>
+                <button class="btn btn-outline" onclick="logout()">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="main">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>Find Charging Station</h2>
+
+                <div class="route-search">
+                    <h3>🗺️ Plan Your Route</h3>
+                    <div class="autocomplete-container">
+                        <input type="text" id="sourceInput" placeholder="Enter source location..." oninput="searchSuggestions(this, 'source')">
+                        <div id="sourceSuggestions" class="suggestions-list"></div>
+                    </div>
+                    <div class="autocomplete-container">
+                        <input type="text" id="destInput" placeholder="Enter destination..." oninput="searchSuggestions(this, 'dest')">
+                        <div id="destSuggestions" class="suggestions-list"></div>
+                    </div>
+                    <button class="btn btn-primary" style="width: 100%;" onclick="findRoute()">Find Stations Along Route</button>
+                    <div id="routeResult" style="margin-top: 0.75rem; font-size: 0.875rem;"></div>
+                </div>
+
+                <div class="filter-group">
+                    <label>Show Stations</label>
+                    <select id="stationMode" onchange="toggleStationMode()">
+                        <option value="route">Along Route (within 10km)</option>
+                        <option value="all">All Stations</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label>Filter by Available Slots</label>
+                    <select id="filterSlots" onchange="applyFilters()">
+                        <option value="all">All Stations</option>
+                        <option value="1">At least 1 slot</option>
+                        <option value="2">At least 2 slots</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Filter by Charger Type</label>
+                    <select id="filterCharger" onchange="applyFilters()">
+                        <option value="all">All Types</option>
+                        <option value="AC">AC Charger</option>
+                        <option value="DC">DC Fast</option>
+                    </select>
+                </div>
+            </div>
+            <div class="station-list" id="stationList"></div>
+        </div>
+        <div id="map"></div>
+        <div class="legend">
+            <h4>Availability</h4>
+            <div class="legend-item"><div class="legend-color" style="background: #10b981;"></div><span>Available</span></div>
+            <div class="legend-item"><div class="legend-color" style="background: #f59e0b;"></div><span>Partial</span></div>
+            <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>Full</span></div>
+        </div>
+    </div>
+
+    <!-- Login Modal -->
+    <div class="modal-overlay" id="loginModal">
+        <div class="modal">
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('login')">Login</button>
+                <button class="tab-btn" onclick="switchTab('register')">Register</button>
+            </div>
+            <form id="loginForm" onsubmit="handleLogin(event)">
+                <h3>Welcome Back</h3>
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" id="loginEmail" required placeholder="Enter your email">
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="loginPassword" required placeholder="Enter your password">
+                </div>
+                <div class="modal-buttons">
+                    <button type="button" class="btn btn-outline" onclick="closeLoginModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Login</button>
+                </div>
+            </form>
+            <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
+                <h3>Create Account</h3>
+                <div class="form-group">
+                    <label>Name</label>
+                    <input type="text" id="regName" required placeholder="Enter your name">
+                </div>
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" id="regEmail" required placeholder="Enter your email">
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="regPassword" required placeholder="Enter your password">
+                </div>
+                <div class="form-group">
+                    <label>I am a</label>
+                    <select id="regRole">
+                        <option value="user">EV Owner</option>
+                        <option value="owner">Station Owner</option>
+                    </select>
+                </div>
+                <div class="modal-buttons">
+                    <button type="button" class="btn btn-outline" onclick="closeLoginModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Register</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let map;
+        let markers = {};
+        let currentUser = null;
+        let routeLine = null;
+        let allStations = [];
+        let sourceMarker = null;
+        let destMarker = null;
+        let routeSearched = false;
+        let sourceCoords = null;
+        let destCoords = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+            checkSession();
+            // Show message to search route
+            document.getElementById('routeResult').innerHTML = '<span style="color: #6b7280;">Enter source and destination to find stations along your route</span>';
+            // Don't show stations initially - wait for route search
+            document.getElementById('stationMode').value = 'route';
+            renderStationList([]);
+            renderMarkers([]);
+        });
+
+        function initMap() {
+            map = L.map('map').setView([17.3850, 78.4867], 10); // Hyderabad center
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+        }
+
+        async function loadStations() {
+            try {
+                const response = await fetch('/api/stations');
+                allStations = await response.json();
+            } catch (error) {
+                console.error('Error:', error);
+                showToast('Error loading stations', 'error');
+            }
+        }
+
+        async function findRoute() {
+            const source = document.getElementById('sourceInput').value.trim();
+            const dest = document.getElementById('destInput').value.trim();
+            if (!source || !dest) { showToast('Enter both source and destination', 'error'); return; }
+
+            // First load stations if not loaded
+            if (allStations.length === 0) {
+                await loadStations();
+            }
+
+            // Clear previous route and markers
+            if (routeLine) {
+                map.removeLayer(routeLine);
+                routeLine = null;
+            }
+            if (sourceMarker) {
+                map.removeLayer(sourceMarker);
+                sourceMarker = null;
+            }
+            if (destMarker) {
+                map.removeLayer(destMarker);
+                destMarker = null;
+            }
+            // Clear previous station markers
+            Object.values(markers).forEach(marker => map.removeLayer(marker));
+            markers = {};
+
+            showToast('Finding route...', 'success');
+
+            try {
+                // Check if we have pre-fetched coordinates from autocomplete
+                let sourceData, destData;
+
+                if (window.sourceCoords) {
+                    sourceData = { lat: window.sourceCoords[0], lon: window.sourceCoords[1] };
+                } else {
+                    sourceData = await geocode(source);
+                }
+
+                if (window.destCoords) {
+                    destData = { lat: window.destCoords[0], lon: window.destCoords[1] };
+                } else {
+                    destData = await geocode(dest);
+                }
+
+                if (!sourceData || !destData) { showToast('Location not found', 'error'); return; }
+
+                // Set global variables for route
+                routeSearched = true;
+                sourceCoords = [sourceData.lat, sourceData.lon];
+                destCoords = [destData.lat, destData.lon];
+
+                // Clear the pre-fetched coordinates
+                window.sourceCoords = null;
+                window.destCoords = null;
+
+                // Calculate distance from source to destination (in km)
+                const totalDistance = getDistanceFromLatLon(sourceCoords[0], sourceCoords[1], destCoords[0], destCoords[1]);
+
+                // Create points along the route every 5km
+                const pointsAlongRoute = [];
+                const numPoints = Math.max(Math.ceil(totalDistance / 5), 2); // At least 2 points
+
+                for (let i = 0; i <= numPoints; i++) {
+                    const ratio = i / numPoints;
+                    const lat = sourceCoords[0] + (destCoords[0] - sourceCoords[0]) * ratio;
+                    const lon = sourceCoords[1] + (destCoords[1] - sourceCoords[1]) * ratio;
+                    pointsAlongRoute.push({ lat, lon });
+                }
+
+                // Find stations within 3km radius of ANY point along the route
+                let nearbyStations = [];
+                const stationIds = new Set();
+
+                pointsAlongRoute.forEach(point => {
+                    allStations.forEach(station => {
+                        if (stationIds.has(station.id)) return; // Already added
+
+                        const distFromPoint = getDistanceFromLatLon(point.lat, point.lon, station.latitude, station.longitude);
+
+                        if (distFromPoint <= 3) { // Within 3km circular radius
+                            stationIds.add(station.id);
+                            nearbyStations.push({
+                                ...station,
+                                distanceFromSource: getDistanceFromLatLon(sourceCoords[0], sourceCoords[1], station.latitude, station.longitude),
+                                distanceToDestination: getDistanceFromLatLon(station.latitude, station.longitude, destCoords[0], destCoords[1])
+                            });
+                        }
+                    });
+                });
+
+                // Sort by distance from source
+                nearbyStations.sort((a, b) => a.distanceFromSource - b.distanceFromSource);
+
+                // Update the result message
+                // document.getElementById('routeResult').innerHTML = `<strong>${nearbyStations.length} stations found from source to destination</strong><br><small style="color:#6b7280;">Sorted by distance from source</small>`;
+                showToast(`Found ${nearbyStations.length} stations along your route!`, 'success');
+
+                // Draw route
+                if (routeLine) map.removeLayer(routeLine);
+                routeLine = L.polyline([sourceCoords, destCoords], { color: '#6b7280', weight: 4 }).addTo(map);
+
+                // Add markers with labels - Blue (A) for Source, Red (B) for Destination
+                sourceMarker = L.marker(sourceCoords, {
+                    icon: L.divIcon({
+                        html: '<div style="background:#3b82f6;color:white;font-weight:bold;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3);font-size:14px;">A</div>',
+                        iconSize: [28, 28],
+                        className: ''
+                    })
+                }).addTo(map).bindPopup('<strong>📍 Source</strong><br>' + source);
+
+                destMarker = L.marker(destCoords, {
+                    icon: L.divIcon({
+                        html: '<div style="background:#ef4444;color:white;font-weight:bold;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3);font-size:14px;">B</div>',
+                        iconSize: [28, 28],
+                        className: ''
+                    })
+                }).addTo(map).bindPopup('<strong>🏁 Destination</strong><br>' + dest);
+
+                map.fitBounds(L.latLngBounds([sourceCoords, destCoords]), { padding: [50, 50] });
+
+                // Show only nearby stations (within 10km of route)
+                renderStationList(nearbyStations);
+                renderMarkers(nearbyStations);
+
+                // Update message
+                document.getElementById('routeResult').innerHTML = `<span style="color: #10b981;">Found ${nearbyStations.length} stations within 10km of route</span>`;
+            } catch (error) {
+                console.error(error);
+                showToast('Error finding route', 'error');
+            }
+        }
+
+        function renderStationList(stations) {
+            const list = document.getElementById('stationList');
+            list.innerHTML = '';
+
+            if (stations.length === 0) {
+                list.innerHTML = `
+                    <div style="text-align: center; padding: 2rem; color: #6b7280;">
+                        <p style="margin-bottom: 0.5rem;">No stations found</p>
+                        <p style="font-size: 0.875rem;">Enter source and destination to find stations along your route</p>
+                    </div>
+                `;
+                return;
+            }
+
+            stations.forEach((station, index) => {
+                const badgeClass = station.color;
+                const badgeText = station.available_slots === 0 ? 'Full' :
+                                  station.available_slots === station.total_slots ? 'Available' : 'Partial';
+                // Show distance from source
+                const distanceFromSource = station.distanceFromSource ? station.distanceFromSource.toFixed(1) : '0';
+                const distanceToDest = station.distanceToDestination ? station.distanceToDestination.toFixed(1) : '0';
+                const position = index + 1;
+
+                list.innerHTML += `
+                    <div class="station-card" onclick="goToStation('${station.id}')">
+                        <div class="station-header">
+                            <div class="station-name">
+                                <span style="background:#10b981;color:white;padding:2px 8px;border-radius:10px;font-size:12px;margin-right:8px;">#${position}</span>
+                                ${station.name}
+                            </div>
+                            <span class="badge ${badgeClass}">${badgeText}</span>
+                        </div>
+                        <div class="station-address">${station.address}</div>
+                        <div class="station-details">
+                            <span style="color: #3b82f6;">🚗 ${distanceFromSource} km from source</span>
+                            <span style="color: #ef4444;">📍 ${distanceToDest} km to destination</span>
+                            <span>⚡ ${station.available_slots}/${station.total_slots} slots</span>
+                            <span>💰 ₹${station.price_per_hour}/hr</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function renderMarkers(stations) {
+            Object.values(markers).forEach(marker => map.removeLayer(marker));
+            markers = {};
+            stations.forEach(station => {
+                const color = station.color === 'green' ? '#10b981' :
+                             station.color === 'yellow' ? '#f59e0b' : '#ef4444';
+                const markerIcon = L.divIcon({
+                    html: `<div style="background:${color};width:24px;height:24px;border-radius:50%;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3);"></div>`,
+                    iconSize: [24, 24], iconAnchor: [12, 12]
+                });
+                const marker = L.marker([station.latitude, station.longitude], { icon: markerIcon })
+                    .addTo(map).bindPopup(`<strong>${station.name}</strong><br>${station.address}<br>Slots: ${station.available_slots}/${station.total_slots}`);
+                marker.on('click', () => goToStation(station.id));
+                markers[station.id] = marker;
+            });
+        }
+
+        function goToStation(stationId) {
+            window.location.href = `/station?id=${stationId}`;
+        }
+
+        function toggleStationMode() {
+            const mode = document.getElementById('stationMode').value;
+
+            if (mode === 'all') {
+                // Show all stations
+                renderStationList(allStations);
+                renderMarkers(allStations);
+                document.getElementById('routeResult').innerHTML = '<span style="color: #6b7280;">Showing all stations</span>';
+            } else {
+                // Clear all markers and show only route
+                Object.values(markers).forEach(marker => map.removeLayer(marker));
+                markers = {};
+                if (routeLine) map.removeLayer(routeLine);
+                if (sourceMarker) map.removeLayer(sourceMarker);
+                if (destMarker) map.removeLayer(destMarker);
+                renderStationList([]);
+                document.getElementById('routeResult').innerHTML = '<span style="color: #ef4440;">Enter source and destination to find stations along route</span>';
+            }
+        }
+
+        async function applyFilters() {
+            const slots = document.getElementById('filterSlots').value;
+            const charger = document.getElementById('filterCharger').value;
+
+            let filtered = [...allStations];
+            if (slots !== 'all') filtered = filtered.filter(s => s.available_slots >= parseInt(slots));
+            if (charger !== 'all') filtered = filtered.filter(s => s.charger_type.includes(charger));
+
+            renderStationList(filtered);
+            renderMarkers(filtered);
+        }
+
+        // Route search
+        const TOMTOM_KEY = 'btVdXlLhF1rgfMqkkAZv8aWClICR4ruk';
+        let searchTimeout = null;
+
+        async function searchSuggestions(input, type) {
+            const query = input.value.trim();
+            const suggestionsBox = document.getElementById(type + 'Suggestions');
+
+            if (query.length < 3) {
+                suggestionsBox.classList.remove('active');
+                return;
+            }
+
+            // Debounce - wait 300ms before searching
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(async () => {
+                try {
+                    const res = await fetch(`https://api.tomtom.com/search/2/search/${encodeURIComponent(query)}.json?key=${TOMTOM_KEY}&limit=5&countrySet=IN`);
+                    const data = await res.json();
+
+                    if (data.results && data.results.length > 0) {
+                        suggestionsBox.innerHTML = data.results.map(result => {
+                            const addr = result.address;
+                            const mainText = result.poi ? result.poi.name : (addr.streetName || addr.municipality || query);
+                            const subText = [addr.streetName, addr.municipality, addr.countrySubdivisionName].filter(Boolean).join(', ');
+
+                            return `<div class="suggestion-item" onclick="selectSuggestion('${type}', '${mainText.replace(/'/g, "\\'")}', ${result.position.lat}, ${result.position.lon})">
+                                <div class="main-text">${mainText}</div>
+                                <div class="sub-text">${subText}</div>
+                            </div>`;
+                        }).join('');
+                        suggestionsBox.classList.add('active');
+                    } else {
+                        suggestionsBox.classList.remove('active');
+                    }
+                } catch (e) {
+                    console.error(e);
+                    suggestionsBox.classList.remove('active');
+                }
+            }, 300);
+        }
+
+        function selectSuggestion(type, name, lat, lon) {
+            const input = document.getElementById(type + 'Input');
+            const suggestionsBox = document.getElementById(type + 'Suggestions');
+
+            input.value = name;
+            suggestionsBox.classList.remove('active');
+
+            // Store the coordinates for quick route finding
+            if (type === 'source') {
+                window.sourceCoords = [lat, lon];
+            } else {
+                window.destCoords = [lat, lon];
+            }
+        }
+
+        // Close suggestions when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.autocomplete-container')) {
+                document.querySelectorAll('.suggestions-list').forEach(box => box.classList.remove('active'));
+            }
+        });
+
+        async function geocode(query) {
+            const res = await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(query)}.json?key=${TOMTOM_KEY}&limit=1`);
+            const data = await res.json();
+            if (data.results && data.results.length > 0) {
+                const pos = data.results[0].position;
+                return { lat: pos.lat, lon: pos.lon };
+            }
+            return null;
+        }
+
+        function distanceToLine(px, py, x1, y1, x2, y2) {
+            // Calculate perpendicular distance from point (px, py) to line segment (x1,y1) to (x2,y2)
+            // Using proper Haversine-like conversion for km
+            const A = px - x1;
+            const B = py - y1;
+            const C = x2 - x1;
+            const D = y2 - y1;
+
+            const dot = A * C + B * D;
+            const lenSq = C * C + D * D;
+            let param = lenSq !== 0 ? dot / lenSq : -1;
+
+            let xx, yy;
+            if (param < 0) {
+                xx = x1;
+                yy = y1;
+            } else if (param > 1) {
+                xx = x2;
+                yy = y2;
+            } else {
+                xx = x1 + param * C;
+                yy = y1 + param * D;
+            }
+
+            // Convert to km using Haversine formula
+            return getDistanceFromLatLon(px, py, xx, yy);
+        }
+
+        // Haversine distance calculation
+        function getDistanceFromLatLon(lat1, lon1, lat2, lon2) {
+            const R = 6371; // Radius of earth in km
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Auth functions
+        function openLoginModal() { document.getElementById('loginModal').classList.add('active'); switchTab('login'); }
+        function closeLoginModal() { document.getElementById('loginModal').classList.remove('active'); }
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            if (tab === 'login') {
+                document.querySelector('.tab-btn:first-child').classList.add('active');
+            } else {
+                document.querySelector('.tab-btn:last-child').classList.add('active');
+            }
+            document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+            document.getElementById('registerForm').classList.toggle('hidden', tab !== 'register');
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            const res = await fetch('/api/login', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email, password}) });
+            const data = await res.json();
+            if (data.success) { currentUser = data.user; closeLoginModal(); updateAuthUI(); showToast('Welcome ' + data.user.name + '!', 'success'); }
+            else { showToast(data.message, 'error'); }
+        }
+
+        async function handleRegister(e) {
+            e.preventDefault();
+            const name = document.getElementById('regName').value;
+            const email = document.getElementById('regEmail').value;
+            const password = document.getElementById('regPassword').value;
+            const role = document.getElementById('regRole').value;
+            const res = await fetch('/api/register', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, email, password, role}) });
+            const data = await res.json();
+            if (data.success) { closeLoginModal(); showToast('Registration successful! Please login.', 'success'); }
+            else { showToast(data.message, 'error'); }
+        }
+
+        async function logout() {
+            await fetch('/api/logout', { method: 'POST' });
+            currentUser = null;
+            updateAuthUI();
+            showToast('Logged out', 'success');
+        }
+
+        function updateAuthUI() {
+            document.getElementById('authButtons').classList.toggle('hidden', !!currentUser);
+            document.getElementById('userMenu').classList.toggle('hidden', !currentUser);
+            document.getElementById('userMenu').style.display = currentUser ? 'flex' : 'none';
+            if (currentUser) document.getElementById('userName').textContent = currentUser.name;
+        }
+
+        async function checkSession() {
+            const res = await fetch('/api/check-session');
+            const data = await res.json();
+            if (data.logged_in) { currentUser = data.user; updateAuthUI(); }
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = `toast ${type} show`;
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+    </script>
+</body>
+</html>

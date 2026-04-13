@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Station Details - EV Charging</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+
+        :root {
+            --primary: #10b981;
+            --primary-dark: #059669;
+            --primary-light: #d1fae5;
+            --secondary: #1f2937;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --success: #10b981;
+            --gray-50: #f9fafb;
+            --gray-100: #f3f4f6;
+            --gray-200: #e5e7eb;
+            --gray-300: #d1d5db;
+            --gray-500: #6b7280;
+            --gray-700: #374151;
+            --gray-900: #111827;
+        }
+
+        body {
+            background: var(--gray-50);
+            min-height: 100vh;
+        }
+
+        .navbar {
+            background: white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        .logo svg {
+            width: 32px;
+            height: 32px;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .nav-links a {
+            text-decoration: none;
+            color: var(--gray-700);
+            font-weight: 500;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .nav-links a:hover {
+            background: var(--gray-100);
+            color: var(--primary);
+        }
+
+        .btn {
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--gray-300);
+            color: var(--gray-700);
+        }
+
+        .btn-outline:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #dc2626;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .user-badge {
+            background: var(--primary-light);
+            color: var(--primary-dark);
+            padding: 0.25rem 0.75rem;
+            border-radius: 1rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .main-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 2rem;
+        }
+
+        @media (max-width: 900px) {
+            .main-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .station-info {
+            background: white;
+            border-radius: 1rem;
+            padding: 2rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: var(--gray-500);
+            text-decoration: none;
+            margin-bottom: 1.5rem;
+            font-size: 0.875rem;
+        }
+
+        .back-link:hover {
+            color: var(--primary);
+        }
+
+        .station-header {
+            margin-bottom: 2rem;
+        }
+
+        .station-name {
+            font-size: 1.75rem;
+            font-weight: 700;
+            color: var(--gray-900);
+            margin-bottom: 0.5rem;
+        }
+
+        .station-address {
+            color: var(--gray-500);
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: var(--gray-50);
+            padding: 1.25rem;
+            border-radius: 0.75rem;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .stat-label {
+            font-size: 0.875rem;
+            color: var(--gray-500);
+            margin-top: 0.25rem;
+        }
+
+        .stat-card.charger-type .stat-value {
+            font-size: 1rem;
+        }
+
+        .map-container {
+            height: 300px;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            margin-bottom: 2rem;
+        }
+
+        #stationMap {
+            height: 100%;
+            width: 100%;
+        }
+
+        .directions-btn {
+            width: 100%;
+            margin-top: 1rem;
+        }
+
+        /* Booking Section */
+        .booking-section {
+            background: white;
+            border-radius: 1rem;
+            padding: 2rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            height: fit-content;
+        }
+
+        .booking-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--gray-900);
+            margin-bottom: 1.5rem;
+        }
+
+        .slots-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .slot-btn {
+            padding: 0.75rem;
+            border: 2px solid var(--gray-200);
+            border-radius: 0.5rem;
+            background: white;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+            font-weight: 500;
+        }
+
+        .slot-btn:hover:not(.disabled) {
+            border-color: var(--primary);
+            background: var(--primary-light);
+        }
+
+        .slot-btn.selected {
+            border-color: var(--primary);
+            background: var(--primary);
+            color: white;
+        }
+
+        .slot-btn.disabled {
+            background: var(--gray-100);
+            color: var(--gray-400);
+            cursor: not-allowed;
+            border-color: var(--gray-200);
+        }
+
+        .booking-form {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .form-group label {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--gray-700);
+        }
+
+        .form-group input {
+            padding: 0.75rem;
+            border: 1px solid var(--gray-300);
+            border-radius: 0.5rem;
+            font-size: 1rem;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .time-inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        .book-btn {
+            width: 100%;
+            padding: 1rem;
+            font-size: 1rem;
+        }
+
+        .login-prompt {
+            text-align: center;
+            padding: 2rem;
+            color: var(--gray-500);
+        }
+
+        .login-prompt a {
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        .login-prompt a:hover {
+            text-decoration: underline;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--gray-900);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 0.5rem;
+            z-index: 3000;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .toast.show {
+            opacity: 1;
+        }
+
+        .toast.error {
+            background: var(--danger);
+        }
+
+        .toast.success {
+            background: var(--success);
+        }
+
+        .not-found {
+            text-align: center;
+            padding: 4rem 2rem;
+        }
+
+        .not-found h2 {
+            color: var(--gray-700);
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <a href="/" class="logo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M11 21h4a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/>
+                <path d="M3 10h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H3"/>
+                <path d="M21 10h-2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                <path d="M8 14h8"/>
+            </svg>
+            EV Charge
+        </a>
+        <div class="nav-links">
+            <a href="/">Map</a>
+            <a href="/bookings">My Bookings</a>
+            <div id="authButtons">
+                <button class="btn btn-outline" onclick="window.location.href='/login'">Login</button>
+            </div>
+            <div id="userMenu" class="user-info hidden">
+                <span class="user-badge" id="userName">User</span>
+                <button class="btn btn-outline" onclick="logout()">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="main-container" id="stationContainer">
+        <!-- Station Info -->
+        <div class="station-info">
+            <a href="/" class="back-link">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                Back to Map
+            </a>
+
+            <div id="stationContent">
+                <!-- Content will be loaded here -->
+            </div>
+        </div>
+
+        <!-- Booking Section -->
+        <div class="booking-section">
+            <h3 class="booking-title">Book a Slot</h3>
+            <div id="bookingContent">
+                <!-- Content will be loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let stationId = null;
+        let stationData = null;
+        let selectedSlot = null;
+        let currentUser = null;
+        let map = null;
+
+        async function loadStation() {
+            const params = new URLSearchParams(window.location.search);
+            stationId = params.get('id');
+
+            if (!stationId) {
+                showNotFound();
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/station/${stationId}`);
+                stationData = await response.json();
+
+                if (!stationData.id) {
+                    showNotFound();
+                    return;
+                }
+
+                renderStationInfo();
+                renderBookingSection();
+                initMap();
+            } catch (error) {
+                console.error('Error loading station:', error);
+                showNotFound();
+            }
+        }
+
+        function showNotFound() {
+            document.getElementById('stationContainer').innerHTML = `
+                <div class="not-found" style="grid-column: 1 / -1;">
+                    <h2>Station Not Found</h2>
+                    <p>The charging station you're looking for doesn't exist.</p>
+                    <a href="/" class="btn btn-primary" style="margin-top: 1rem; display: inline-flex;">Back to Map</a>
+                </div>
+            `;
+        }
+
+        function renderStationInfo() {
+            const content = document.getElementById('stationContent');
+            const availability = stationData.available_slots === 0 ? 'Full' :
+                               stationData.available_slots === stationData.total_slots ? 'Available' : 'Partial';
+
+            content.innerHTML = `
+                <div class="station-header">
+                    <h1 class="station-name">${stationData.name}</h1>
+                    <div class="station-address">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                            <circle cx="12" cy="10" r="3"/>
+                        </svg>
+                        ${stationData.address}
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-value">${stationData.available_slots}/${stationData.total_slots}</div>
+                        <div class="stat-label">Available Slots</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">₹${stationData.price_per_hour}</div>
+                        <div class="stat-label">Price per Hour</div>
+                    </div>
+                    <div class="stat-card charger-type">
+                        <div class="stat-value">${stationData.charger_type}</div>
+                        <div class="stat-label">Charger Type</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" style="color: ${availability === 'Full' ? '#ef4444' : availability === 'Available' ? '#10b981' : '#f59e0b'}">${availability}</div>
+                        <div class="stat-label">Status</div>
+                    </div>
+                </div>
+
+                <div class="map-container">
+                    <div id="stationMap"></div>
+                </div>
+
+                <a href="https://www.openstreetmap.org/directions?engine=graphcar&route=%3B${stationData.latitude},${stationData.longitude}"
+                   target="_blank"
+                   class="btn btn-primary directions-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polygon points="3 11 22 2 13 21 11 13 3 11"/>
+                    </svg>
+                    Get Directions
+                </a>
+            `;
+        }
+
+        function initMap() {
+            setTimeout(() => {
+                map = L.map('stationMap').setView([stationData.latitude, stationData.longitude], 15);
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(map);
+
+                const markerIcon = L.divIcon({
+                    className: 'custom-marker',
+                    html: `<div style="background:#10b981;width:32px;height:32px;border-radius:50%;border:4px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3);"></div>`,
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16]
+                });
+
+                L.marker([stationData.latitude, stationData.longitude], { icon: markerIcon })
+                    .addTo(map)
+                    .bindPopup(`<strong>${stationData.name}</strong>`);
+            }, 100);
+        }
+
+        function renderBookingSection() {
+            const content = document.getElementById('bookingContent');
+
+            if (!currentUser) {
+                content.innerHTML = `
+                    <div class="login-prompt">
+                        <p>Please login to book a charging slot.</p>
+                        <p style="margin-top: 1rem;">
+                            <a href="/login?returnTo=/station?id=${stationId}">Login</a> or <a href="/login?returnTo=/station?id=${stationId}">Create Account</a>
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            let slotsHtml = '<div class="slots-grid">';
+            stationData.slots.forEach(slot => {
+                const isAvailable = slot.is_available === 1;
+                const selectedClass = selectedSlot === slot.id ? 'selected' : '';
+                const disabledClass = !isAvailable ? 'disabled' : '';
+
+                slotsHtml += `
+                    <button class="slot-btn ${selectedClass} ${disabledClass}"
+                            onclick="${isAvailable ? `selectSlot('${slot.id}')` : ''}"
+                            ${!isAvailable ? 'disabled' : ''}>
+                        Slot ${slot.slot_number}
+                    </button>
+                `;
+            });
+            slotsHtml += '</div>';
+
+            // Set default date to today
+            const today = new Date().toISOString().split('T')[0];
+
+            content.innerHTML = `
+                <div class="form-group">
+                    <label>Select Slot</label>
+                    ${slotsHtml}
+                </div>
+
+                <div class="booking-form">
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" id="bookingDate" value="${today}" min="${today}">
+                    </div>
+
+                    <div class="time-inputs">
+                        <div class="form-group">
+                            <label>Start Time</label>
+                            <input type="time" id="startTime" value="09:00">
+                        </div>
+                        <div class="form-group">
+                            <label>End Time</label>
+                            <input type="time" id="endTime" value="11:00">
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary book-btn" onclick="bookSlot()">
+                        Confirm Booking
+                    </button>
+                </div>
+            `;
+        }
+
+        function selectSlot(slotId) {
+            selectedSlot = slotId;
+            renderBookingSection();
+        }
+
+        async function bookSlot() {
+            if (!selectedSlot) {
+                showToast('Please select a slot', 'error');
+                return;
+            }
+
+            const date = document.getElementById('bookingDate').value;
+            const startTime = document.getElementById('startTime').value;
+            const endTime = document.getElementById('endTime').value;
+
+            if (!date || !startTime || !endTime) {
+                showToast('Please fill all fields', 'error');
+                return;
+            }
+
+            if (startTime >= endTime) {
+                showToast('End time must be after start time', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/book', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        station_id: stationId,
+                        slot_id: selectedSlot,
+                        date,
+                        start_time: startTime,
+                        end_time: endTime
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast('Booking confirmed!', 'success');
+                    setTimeout(() => {
+                        window.location.href = '/bookings';
+                    }, 1500);
+                } else {
+                    showToast(data.message, 'error');
+                }
+            } catch (error) {
+                showToast('Booking failed', 'error');
+            }
+        }
+
+        async function checkSession() {
+            try {
+                const response = await fetch('/api/check-session');
+                const data = await response.json();
+                if (data.logged_in) {
+                    currentUser = data.user;
+                    updateAuthUI();
+                    // Re-render booking section after session check
+                    if (stationData) {
+                        renderBookingSection();
+                    }
+                }
+            } catch (error) {
+                console.error('Error checking session:', error);
+            }
+        }
+
+        function updateAuthUI() {
+            const authButtons = document.getElementById('authButtons');
+            const userMenu = document.getElementById('userMenu');
+            const userName = document.getElementById('userName');
+
+            if (currentUser) {
+                authButtons.classList.add('hidden');
+                userMenu.classList.remove('hidden');
+                userName.textContent = currentUser.name;
+            }
+        }
+
+        async function logout() {
+            await fetch('/api/logout', { method: 'POST' });
+            currentUser = null;
+            updateAuthUI();
+            if (stationData) {
+                renderBookingSection();
+            }
+            showToast('Logged out successfully', 'success');
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type} show`;
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        window.onload = function() {
+            checkSession();
+            loadStation();
+        };
+    </script>
+</body>
+</html>
