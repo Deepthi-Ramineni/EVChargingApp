@@ -98,9 +98,6 @@ http://127.0.0.1:5000/
 - User authentication & booking history
 - Mobile app support
 
-## Screenshots
-
-(Add project screenshots here)
 
 ## Contributors
 
